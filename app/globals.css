@@ -1,0 +1,141 @@
+:root {
+  --bg: #f5f7f4;
+  --fg: #1d2620;
+  --muted: #6b7a70;
+  --line: #d3dbd5;
+  --accent: #2f7d4f;
+  --accent-fg: #ffffff;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  line-height: 1.4;
+}
+
+.wrap {
+  max-width: 480px;
+  margin: 0 auto;
+  padding: 20px 16px 48px;
+}
+
+h1 {
+  font-size: 1.35rem;
+  margin: 0 0 16px;
+}
+
+h2 {
+  font-size: 1.05rem;
+  margin: 24px 0 8px;
+}
+
+.field {
+  display: block;
+  margin-bottom: 14px;
+}
+
+.label {
+  display: block;
+  font-weight: 600;
+  margin-bottom: 6px;
+}
+
+.input-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.input-wrap input {
+  width: 100%;
+  padding: 14px 52px 14px 14px;
+  font-size: 1.1rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #fff;
+  color: var(--fg);
+}
+
+.input-wrap input:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.icon-btn {
+  position: absolute;
+  right: 6px;
+  width: 40px;
+  height: 40px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--accent);
+  cursor: pointer;
+}
+
+.icon-btn:disabled {
+  color: var(--muted);
+  cursor: default;
+}
+
+.unit {
+  display: inline-block;
+  margin-top: 4px;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.actions {
+  margin-top: 8px;
+}
+
+.primary {
+  width: 100%;
+  padding: 14px;
+  font-size: 1.05rem;
+  font-weight: 600;
+  border: none;
+  border-radius: 10px;
+  background: var(--accent);
+  color: var(--accent-fg);
+  cursor: pointer;
+}
+
+.primary:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.preview {
+  display: block;
+  width: 100%;
+  margin-top: 20px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+}
+
+.status {
+  margin: 12px 0 0;
+  color: var(--muted);
+}
+
+.notes {
+  margin: 8px 0 0;
+  padding-left: 20px;
+  color: #8a5a00;
+  font-size: 0.9rem;
+}
+
+.history ul {
+  padding-left: 18px;
+  font-size: 0.9rem;
+}
