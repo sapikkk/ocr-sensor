@@ -45,27 +45,47 @@ export async function POST(req: Request) {
 
   const base64 = Buffer.from(await file.arrayBuffer()).toString("base64");
 
-  let upstream: Response;
-  try {
-    upstream = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
-      body: JSON.stringify({
-        contents: [
-          {
-            parts: [{ text: PROMPT }, { inline_data: { mime_type: file.type, data: base64 } }],
-          },
-        ],
-        generationConfig: { responseMimeType: "application/json", temperature: 0 },
-      }),
-    });
-  } catch {
-    return NextResponse.json({ error: "Tidak bisa menghubungi layanan pembacaan." }, { status: 502 });
+  const payload = JSON.stringify({
+    contents: [
+      {
+        parts: [{ text: PROMPT }, { inline_data: { mime_type: file.type, data: base64 } }],
+      },
+    ],
+    generationConfig: { responseMimeType: "application/json", temperature: 0 },
+  });
+
+  // Coba ulang untuk error sementara (429 / 500 / 503), dengan jeda naik bertahap.
+  const RETRYABLE = new Set([429, 500, 503]);
+  const DELAYS_MS = [1500, 4000];
+  let upstream: Response | null = null;
+  for (let attempt = 0; attempt <= DELAYS_MS.length; attempt++) {
+    try {
+      upstream = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
+        body: payload,
+      });
+    } catch {
+      upstream = null;
+    }
+    if (upstream && upstream.ok) break;
+    if (upstream && !RETRYABLE.has(upstream.status)) break;
+    if (attempt < DELAYS_MS.length) {
+      await new Promise((r) => setTimeout(r, DELAYS_MS[attempt]));
+    }
   }
 
+  if (!upstream) {
+    return NextResponse.json({ error: "Tidak bisa menghubungi layanan pembacaan." }, { status: 502 });
+  }
   if (!upstream.ok) {
+    const busy = RETRYABLE.has(upstream.status);
     return NextResponse.json(
-      { error: `Layanan pembacaan menolak permintaan (${upstream.status}).` },
+      {
+        error: busy
+          ? "Layanan pembacaan sedang sibuk. Coba lagi sebentar lagi."
+          : `Layanan pembacaan menolak permintaan (${upstream.status}).`,
+      },
       { status: 502 },
     );
   }
