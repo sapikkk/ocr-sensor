@@ -1,8 +1,12 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import type { Worker } from "tesseract.js";
-import { scanSensors, type SensorReading } from "@/lib/ocr";
+
+type SensorReading = {
+  ph: string;
+  tds: string;
+  temp: string;
+};
 
 const EMPTY: SensorReading = { ph: "", tds: "", temp: "" };
 const HISTORY_KEY = "ocr-sensor:history";
@@ -19,17 +23,18 @@ function ImageIcon() {
   );
 }
 
+function toField(v: number | null | undefined, digits: number): string {
+  return typeof v === "number" && Number.isFinite(v) ? v.toFixed(digits) : "";
+}
+
 export default function SensorForm() {
   const [values, setValues] = useState<SensorReading>(EMPTY);
   const [preview, setPreview] = useState<string | null>(null);
   const [status, setStatus] = useState<string>("");
-  const [notes, setNotes] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [history, setHistory] = useState<SavedEntry[]>([]);
-  const workerRef = useRef<Worker | null>(null);
   const fileRef = useRef<HTMLInputElement | null>(null);
 
-  // Muat riwayat dari localStorage
   useEffect(() => {
     try {
       const raw = localStorage.getItem(HISTORY_KEY);
@@ -39,43 +44,41 @@ export default function SensorForm() {
     }
   }, []);
 
-  // Satu worker Tesseract, dibuat sekali saat halaman dimuat
   useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      const { createWorker } = await import("tesseract.js");
-      const worker = await createWorker("eng");
-      await worker.setParameters({ tessedit_char_whitelist: "0123456789.-" });
-      if (cancelled) {
-        await worker.terminate();
-        return;
-      }
-      workerRef.current = worker;
-    })();
     return () => {
-      cancelled = true;
-      workerRef.current?.terminate();
-      workerRef.current = null;
+      if (preview) URL.revokeObjectURL(preview);
     };
-  }, []);
+  }, [preview]);
 
   // Satu fitur upload untuk ketiga sensor sekaligus
   async function handleFile(file: File) {
     setBusy(true);
-    setNotes([]);
-    setStatus("Membaca gambar...");
+    setStatus("Membaca angka dari foto...");
+    if (preview) URL.revokeObjectURL(preview);
     setPreview(URL.createObjectURL(file));
     try {
-      if (!workerRef.current) {
-        setStatus("OCR belum siap, tunggu sebentar lalu coba lagi.");
+      const form = new FormData();
+      form.append("image", file);
+      const res = await fetch("/api/read", { method: "POST", body: form });
+      const data = await res.json();
+      if (!res.ok) {
+        setStatus(data?.error ?? "Gagal membaca foto. Isi manual.");
         return;
       }
-      const result = await scanSensors(workerRef.current, file);
-      setValues(result.reading);
-      setNotes(result.notes);
-      setStatus("Selesai. Periksa angkanya lalu simpan.");
+      const r = data.reading as { ph: number | null; tds: number | null; temp: number | null };
+      setValues({
+        ph: toField(r.ph, 2),
+        tds: toField(r.tds, 0),
+        temp: toField(r.temp, 1),
+      });
+      const missing = [r.ph === null && "pH", r.tds === null && "TDS", r.temp === null && "Suhu"].filter(Boolean);
+      setStatus(
+        missing.length
+          ? `Tidak terbaca: ${missing.join(", ")}. Isi manual.`
+          : "Selesai. Periksa angkanya lalu simpan.",
+      );
     } catch {
-      setStatus("Gagal membaca gambar. Isi manual.");
+      setStatus("Gagal menghubungi server. Isi manual.");
     } finally {
       setBusy(false);
     }
@@ -156,18 +159,9 @@ export default function SensorForm() {
         </button>
       </div>
 
-      {preview && (
-        <img className="preview" src={preview} alt="Foto yang dipindai" />
-      )}
+      {preview && <img className="preview" src={preview} alt="Foto yang dipindai" />}
 
       {status && <p className="status">{status}</p>}
-      {notes.length > 0 && (
-        <ul className="notes">
-          {notes.map((n, i) => (
-            <li key={i}>{n}</li>
-          ))}
-        </ul>
-      )}
 
       {history.length > 0 && (
         <section className="history">

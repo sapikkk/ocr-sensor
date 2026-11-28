@@ -2,7 +2,7 @@
 
 Aplikasi web (Next.js) untuk membaca nilai **pH**, **TDS**, dan **Suhu** dari foto alat ukur hidroponik, lalu mengisi form pencatatan.
 
-Semua pemrosesan berjalan di browser (client-side) menggunakan [tesseract.js](https://github.com/naptha/tesseract.js). Tidak ada server OCR dan tidak ada biaya API.
+Pembacaan angka dilakukan oleh model visi Google Gemini (paket gratis) lewat API route Next.js. Key API hanya disimpan di server, tidak pernah dikirim ke browser.
 
 ## Cara pakai
 
@@ -15,26 +15,38 @@ Riwayat disimpan di browser (localStorage) dengan batas 20 entri terakhir.
 
 ## Menjalankan
 
-```bash
-npm install
-npm run dev     # http://localhost:3000
-npm run build && npm start
-```
+1. Buat API key di Google AI Studio, lalu salin `.env.example` menjadi `.env.local`:
 
-## Aturan pembacaan
+   ```bash
+   cp .env.example .env.local
+   # isi GEMINI_API_KEY di .env.local
+   ```
 
-| Sensor | Sumber gambar | Pola yang dicari | Rentang |
-|--------|---------------|------------------|---------|
-| pH | Orientasi asli | `d.dd` (atau `ddd` → dibagi 100 jika titik hilang) | 0.00 – 14.00 |
-| Suhu | Orientasi asli | `d.d` (atau `ddd` → dibagi 10 jika titik hilang) | -50.0 – 300.0 °C |
-| TDS | Diputar 90° | `ddd` dikali 10 (indikator x10) | 0 – 9990 ppm |
+2. Jalankan:
 
-Teks kecil di bodi alat dibuang dengan menyaring angka berdasarkan tinggi huruf.
+   ```bash
+   npm install
+   npm run dev     # http://localhost:3000
+   npm run build && npm start
+   ```
+
+Jangan commit `.env.local`. File itu sudah masuk `.gitignore`.
+
+## Batas nilai
+
+| Sensor | Rentang yang diterima |
+|--------|-----------------------|
+| pH | 0 – 14 |
+| TDS | 0 – 9990 ppm (indikator x10 dikalikan oleh model) |
+| Suhu | -50 – 300 °C |
+
+Nilai di luar rentang atau yang tidak terbaca dikosongkan, lalu diisi manual.
 
 ## Catatan
 
-- Hasil OCR bisa keliru pada pantulan cahaya kuat atau foto miring. Selalu periksa nilai sebelum menyimpan.
-- Pengaturan x10 pada TDS dianggap aktif. Jika tidak aktif, koreksi nilainya secara manual.
+- Foto dikirim ke layanan Google untuk dibaca. Pastikan ini sesuai dengan kebijakan data Anda.
+- Hasil pembacaan bisa keliru. Selalu periksa angkanya sebelum menekan Simpan.
+- Riwayat hanya disimpan di browser ini, bukan di database.
 
 ## Referensi
 
