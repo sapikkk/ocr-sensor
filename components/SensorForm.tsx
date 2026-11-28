@@ -23,6 +23,29 @@ function ImageIcon() {
   );
 }
 
+// Perkecil foto di browser sebelum diunggah: lebih cepat, dan tidak melewati batas request Vercel (~4,5 MB).
+async function shrinkImage(file: File, maxSide = 1280): Promise<Blob> {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error("decode"));
+      el.src = url;
+    });
+    const scale = Math.min(1, maxSide / Math.max(img.naturalWidth, img.naturalHeight));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(img.naturalWidth * scale);
+    canvas.height = Math.round(img.naturalHeight * scale);
+    canvas.getContext("2d")!.drawImage(img, 0, 0, canvas.width, canvas.height);
+    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.85));
+    if (!blob) throw new Error("encode");
+    return blob;
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
 function toField(v: number | null | undefined, digits: number): string {
   return typeof v === "number" && Number.isFinite(v) ? v.toFixed(digits) : "";
 }
@@ -53,19 +76,29 @@ export default function SensorForm() {
   // Satu fitur upload untuk ketiga sensor sekaligus
   async function handleFile(file: File) {
     setBusy(true);
-    setStatus("Membaca angka dari foto...");
-    if (preview) URL.revokeObjectURL(preview);
-    setPreview(URL.createObjectURL(file));
+    setStatus("Memproses foto...");
     try {
+      const small = await shrinkImage(file).catch(() => file);
+      if (preview) URL.revokeObjectURL(preview);
+      setPreview(URL.createObjectURL(small));
+      setStatus("Membaca angka dari foto...");
+
       const form = new FormData();
-      form.append("image", file);
+      form.append("image", small, "photo.jpg");
       const res = await fetch("/api/read", { method: "POST", body: form });
-      const data = await res.json();
-      if (!res.ok) {
-        setStatus(data?.error ?? "Gagal membaca foto. Isi manual.");
+
+      let data: { error?: string; reading?: { ph: number | null; tds: number | null; temp: number | null } } = {};
+      try {
+        data = await res.json();
+      } catch {
+        setStatus(`Server membalas tidak valid (${res.status}). Coba foto yang lebih kecil atau ulangi.`);
         return;
       }
-      const r = data.reading as { ph: number | null; tds: number | null; temp: number | null };
+      if (!res.ok || !data.reading) {
+        setStatus(data.error ?? "Gagal membaca foto. Isi manual.");
+        return;
+      }
+      const r = data.reading;
       setValues({
         ph: toField(r.ph, 2),
         tds: toField(r.tds, 0),
@@ -78,7 +111,7 @@ export default function SensorForm() {
           : "Selesai. Periksa angkanya lalu simpan.",
       );
     } catch {
-      setStatus("Gagal menghubungi server. Isi manual.");
+      setStatus("Gagal memproses atau mengirim foto. Coba lagi, atau isi manual.");
     } finally {
       setBusy(false);
     }
