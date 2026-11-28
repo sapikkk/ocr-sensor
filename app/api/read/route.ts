@@ -2,7 +2,8 @@ import { NextResponse } from "next/server";
 
 export const runtime = "nodejs";
 
-const MODEL = "gemini-flash-latest";
+// Urutan model: jika satu sibuk (503/429) atau tidak tersedia (404), coba berikutnya.
+const MODELS = ["gemini-flash-latest", "gemini-3.5-flash-lite", "gemini-2.5-flash-lite"];
 const MAX_BYTES = 8 * 1024 * 1024;
 
 const PROMPT = `Look at this photo of hydroponic measuring instruments. Read the numbers shown on these three LCD displays:
@@ -54,24 +55,30 @@ export async function POST(req: Request) {
     generationConfig: { responseMimeType: "application/json", temperature: 0 },
   });
 
-  // Coba ulang untuk error sementara (429 / 500 / 503), dengan jeda naik bertahap.
+  // Coba beberapa model dan ulangi untuk error sementara (429 / 500 / 503 / 404 model).
   const RETRYABLE = new Set([429, 500, 503]);
   const DELAYS_MS = [1500, 4000];
   let upstream: Response | null = null;
-  for (let attempt = 0; attempt <= DELAYS_MS.length; attempt++) {
-    try {
-      upstream = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
-        body: payload,
-      });
-    } catch {
-      upstream = null;
+  let lastStatus = 0;
+  rounds: for (let round = 0; round <= DELAYS_MS.length; round++) {
+    for (const model of MODELS) {
+      try {
+        upstream = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
+          body: payload,
+        });
+      } catch {
+        upstream = null;
+        continue;
+      }
+      lastStatus = upstream.status;
+      if (upstream.ok) break rounds;
+      if (upstream.status === 404) continue;
+      if (!RETRYABLE.has(upstream.status)) break rounds;
     }
-    if (upstream && upstream.ok) break;
-    if (upstream && !RETRYABLE.has(upstream.status)) break;
-    if (attempt < DELAYS_MS.length) {
-      await new Promise((r) => setTimeout(r, DELAYS_MS[attempt]));
+    if (round < DELAYS_MS.length) {
+      await new Promise((r) => setTimeout(r, DELAYS_MS[round]));
     }
   }
 
@@ -79,12 +86,12 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Tidak bisa menghubungi layanan pembacaan." }, { status: 502 });
   }
   if (!upstream.ok) {
-    const busy = RETRYABLE.has(upstream.status);
+    const busy = RETRYABLE.has(lastStatus);
     return NextResponse.json(
       {
         error: busy
           ? "Layanan pembacaan sedang sibuk. Coba lagi sebentar lagi."
-          : `Layanan pembacaan menolak permintaan (${upstream.status}).`,
+          : `Layanan pembacaan menolak permintaan (${lastStatus}).`,
       },
       { status: 502 },
     );
